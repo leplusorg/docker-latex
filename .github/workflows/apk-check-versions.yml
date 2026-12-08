@@ -37,7 +37,7 @@ jobs:
           fi
           echo "Pinned packages:"
           echo "${PINNED}"
-          UPGRADABLE=$(docker run --pull always --rm --user root --entrypoint /bin/sh "leplusorg/${IMAGE}:main" -c 'apk update >/dev/null 2>&1 && apk -u list 2>/dev/null')
+          UPGRADABLE=$(docker run --pull always --rm --user root --entrypoint /bin/sh "leplusorg/${IMAGE}:alpine" -c 'apk update >/dev/null 2>&1 && apk -u list 2>/dev/null')
           OUTDATED=""
           for pkg in ${PINNED}; do
             if printf '%s\n' "${UPGRADABLE}" | grep -qE "^${pkg}-[0-9]"; then
