@@ -22,6 +22,7 @@ workflows:
     '.github/workflows/docker-build-push.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/github-script@v9.0.0'
+        - 'anchore/sbom-action@v0.24.4'
         - 'docker/build-push-action@v7.4.0'
         - 'docker/login-action@v4.8.0'
         - 'docker/metadata-action@v6.2.0'
@@ -30,6 +31,7 @@ workflows:
         - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/docker-release.yml':
         - 'actions/checkout@v7.0.1'
+        - 'anchore/sbom-action@v0.24.4'
         - 'docker/build-push-action@v7.4.0'
         - 'docker/login-action@v4.8.0'
         - 'docker/metadata-action@v6.2.0'
@@ -75,6 +77,11 @@ dependencies:
         commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
         owner_id: 44036562
         repo_id: 205262760
+    'anchore/sbom-action@v0.24.4':
+        ref: 'v0.24.4'
+        commit: 'sha1-dfcb83b97731532d72be422cbc51ee64adb6fd56'
+        owner_id: 16208487
+        repo_id: 399925381
     'docker/build-push-action@v7.4.0':
         ref: 'v7.4.0'
         commit: 'sha1-c3c9e263c25d99ce0380d002d59b67737d91b0dc'
