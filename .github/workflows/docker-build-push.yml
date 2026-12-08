@@ -60,7 +60,10 @@ jobs:
           platforms: linux/amd64,linux/arm64
           pull: true
           push: false
-          sbom: true
+          # BuildKit's SBOM lists every file of every package, which for TeX
+          # Live exceeds BuildKit's size limit, so the pushed image gets a
+          # package-only SBOM from Syft instead.
+          sbom: false
           provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -119,7 +122,10 @@ jobs:
           platforms: linux/amd64,linux/arm64
           pull: true
           push: true
-          sbom: true
+          # BuildKit's SBOM lists every file of every package, which for TeX
+          # Live exceeds BuildKit's size limit, so the pushed image gets a
+          # package-only SBOM from Syft instead.
+          sbom: false
           provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -139,6 +145,39 @@ jobs:
             images+=("${tag}@${DIGEST}")
           done
           cosign sign --recursive --yes "${images[@]}"
+      - name: Free disk space for the SBOM scan
+        shell: bash
+        run: |
+          set -euo pipefail
+          IFS=$'\n\t'
+          # The image is pushed and its cache exported, so the builder's
+          # cache can go: Syft needs several GB to unpack each platform image
+          docker buildx prune --all --force
+      - uses: anchore/sbom-action/download-syft@v0.24.4
+        id: syft
+        with:
+          syft-version: v1.57.2
+      - name: Attest the SBOM of the Docker image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          SYFT: ${{ steps.syft.outputs.cmd }}
+          # List packages only: dropping per-file entries and package-to-file
+          # relationships took the SBOM from 142 MB to 4.5 MB.
+          SYFT_FILE_METADATA_SELECTION: none
+          SYFT_RELATIONSHIPS_PACKAGE_FILE_OWNERSHIP: "false"
+        shell: bash
+        run: |
+          set -euo pipefail
+          IFS=$'\n\t'
+          repo="${GITHUB_REPOSITORY_OWNER}/${IMAGE}"
+          # One SBOM per platform image, skipping the provenance manifests
+          manifests="$(docker buildx imagetools inspect --raw "${repo}@${DIGEST}" |
+            jq -r '.manifests[] | select(.platform.os != "unknown")
+              | "\([.platform.os, .platform.architecture, .platform.variant // empty] | join("/"))\t\(.digest)"')"
+          while IFS=$'\t' read -r platform platform_digest; do
+            "${SYFT}" scan --platform "${platform}" --output spdx-json=sbom.spdx.json "registry:${repo}@${platform_digest}"
+            cosign attest --yes --type spdxjson --predicate sbom.spdx.json "${repo}@${platform_digest}"
+          done <<<"${manifests}"
       - name: Set VERSION
         shell: bash
         run: |
