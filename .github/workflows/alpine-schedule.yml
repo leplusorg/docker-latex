@@ -1,0 +1,43 @@
+---
+name: Alpine Schedule
+
+# Scheduled workflows only run on the default branch, so the schedule
+# triggers in the alpine branch's workflows are ignored. This workflow
+# dispatches them on the alpine branch instead, using the alpine branch's
+# version of each workflow.
+
+on:
+  schedule:
+    - cron: "0 0 * * 0"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  alpine-schedule:
+    permissions:
+      # Required to dispatch workflows
+      actions: write
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow:
+          - apk-check-versions.yml
+          - codeql-analysis.yml
+          - devskim.yml
+          - docker-build-push.yml
+          - dockerhub.yml
+          - msdo.yml
+          - osv-scanner.yml
+          - super-linter.yml
+    steps:
+      - name: Dispatch ${{ matrix.workflow }} on alpine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ matrix.workflow }}
+        run: |
+          set -euo pipefail
+          IFS=$'\n\t'
+          gh workflow run "${WORKFLOW}" --repo "${GITHUB_REPOSITORY}" --ref alpine

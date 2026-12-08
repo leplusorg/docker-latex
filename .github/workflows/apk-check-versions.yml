@@ -1,0 +1,19 @@
+---
+name: APK Check Versions
+
+# The actual workflow lives on the alpine branch. This stub only exists so
+# that GitHub registers the workflow, which requires it to be on the default
+# branch, and so that alpine-schedule.yml can dispatch it with --ref alpine.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  apk-check-versions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip
+        shell: bash
+        run: echo "Nothing to check on this branch, run this workflow on the alpine branch."
