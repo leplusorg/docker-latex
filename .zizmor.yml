@@ -5,6 +5,7 @@ rules:
       allow:
         - Azure/*
         - actions/*
+        - anchore/sbom-action/download-syft
         - aws-actions/*
         - docker/*
         - github/*
