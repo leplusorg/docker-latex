@@ -14,7 +14,7 @@ name: "OSV Scanner - PR"
 
 on:
   pull_request:
-    branches: ["main"]
+    branches: ["alpine"]
   workflow_dispatch:
 
 permissions: {}
