@@ -19,12 +19,12 @@ RUN apk upgrade --no-cache \
     aspell-ru=0.99_p7-r2 \
     aspell-uk=1.4.0-r3 \
     # FIXME biber=2.21-r0 \
-    coreutils=9.11-r0 \
+    coreutils=9.11-r3 \
     curl=8.23.0-r0 \
-    git=2.54.1-r0 \
+    git=2.56.1-r0 \
     make=4.4.1-r4 \
     pandoc-cli=3.14-r0 \
-    py3-pip=26.1.2-r1 \
+    py3-pip=26.2.1-r1 \
     python3=3.14.11-r0 \
     texlive-full=2026.0-r0 \
     && apk cache --no-cache clean \
