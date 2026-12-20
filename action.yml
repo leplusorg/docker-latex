@@ -1,0 +1,109 @@
+---
+name: LaTeX Tools
+description: >-
+  Run latexmk, pdflatex, biber, chktex and other LaTeX tools in a sandboxed,
+  signed leplusorg/latex container.
+author: Thomas Leplus
+branding:
+  icon: book
+  color: blue
+
+inputs:
+  args:
+    description: >-
+      Command to run inside the container, for example
+      "latexmk -interaction=nonstopmode -pdf foo.tex". The value is interpreted
+      by /bin/sh, so pipes, redirects and multiple commands are supported.
+    required: true
+  version:
+    description: >-
+      Tag of the leplusorg/latex image to run, for example "3.25.0-debian".
+      Defaults to "latest", the image published for the most recent release,
+      because the base image version is not the version of the release.
+    required: false
+    default: ""
+  workdir:
+    description: >-
+      Directory, relative to the workspace ($GITHUB_WORKSPACE), in which to run
+      the command. Defaults to the workspace root.
+    required: false
+    default: "."
+  network:
+    description: >-
+      Docker network mode for the container. Defaults to "none", a hermetic
+      run with no network access. Use "default" if the command needs the
+      network (downloading packages or remote figures, git, curl).
+    required: false
+    default: none
+
+runs:
+  using: composite
+  steps:
+    - name: Run LaTeX tools
+      shell: bash
+      # The inputs are exposed as environment variables and never interpolated
+      # into the script below, so an input value cannot inject a command into
+      # the runner's shell. The command in "args" is only ever evaluated by the
+      # sandboxed container, not by the runner.
+      env:
+        INPUT_ARGS: ${{ inputs.args }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_WORKDIR: ${{ inputs.workdir }}
+        INPUT_NETWORK: ${{ inputs.network }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        IFS=$'\n\t'
+
+        # Resolve which image tag to run. Explicit "version" wins; otherwise
+        # read it from the FROM line of the Dockerfile in the action's own
+        # checkout, exactly like the release workflow does. The base image here
+        # is Debian, whose version is not the version of this image, so that
+        # derivation yields "latest" (the image of the most recent release).
+        # Pass "version" to run a specific release, for example "3.25.0-debian".
+        version="${INPUT_VERSION}"
+        derived=false
+        if [ -z "${version}" ]; then
+          version="$(\grep -e '^FROM' "${ACTION_PATH}/latex/Dockerfile" 2>/dev/null | \head -n 1 | \sed -e 's/@.*$//; s/^.*://;' || true)"
+          if ! printf '%s' "${version}" | \grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            version="latest"
+          fi
+          derived=true
+        fi
+
+        # Reject anything that is not a valid Docker tag so the value can never
+        # turn into extra "docker run" arguments.
+        if ! printf '%s' "${version}" | \grep -Eq '^[A-Za-z0-9_][A-Za-z0-9_.-]*$'; then
+          echo "::error::Invalid version '${version}'." >&2
+          exit 1
+        fi
+
+        image="leplusorg/latex:${version}"
+
+        # A derived version may not be published yet, for example on a pull
+        # request that bumps the base image before its release exists. Only
+        # in that case, fall back to the latest released image.
+        if [ "${derived}" = true ] && [ "${version}" != latest ] && ! docker pull --quiet "${image}" > /dev/null; then
+          echo "::warning::Image ${image} is not available, using leplusorg/latex:latest instead." >&2
+          image="leplusorg/latex:latest"
+        fi
+
+        status=0
+        docker run --rm \
+          --network "${INPUT_NETWORK}" \
+          --security-opt no-new-privileges \
+          --user "$(id -u):$(id -g)" \
+          --volume "${GITHUB_WORKSPACE}:/workspace" \
+          --workdir "/workspace/${INPUT_WORKDIR}" \
+          --env HOME=/tmp \
+          "${image}" \
+          sh -c "${INPUT_ARGS}" || status=$?
+
+        # The network is off by default, which makes commands that need it
+        # fail with obscure DNS or connection errors, so point at the fix.
+        # Exit code 125 is Docker itself failing (e.g. unknown image), which
+        # has nothing to do with the command's network access.
+        if [ "${status}" -ne 0 ] && [ "${status}" -ne 125 ] && [ "${INPUT_NETWORK}" = "none" ]; then
+          echo "::notice::The container has no network access (network: none is the default). If your command needs the network, set the action input 'network: default'." >&2
+        fi
+        exit "${status}"

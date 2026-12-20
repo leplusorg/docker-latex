@@ -1,9 +1,12 @@
 # LaTeX
 
-A convenient way to run LaTeX on a multi-platform Docker container (`texlive`, `latexmk`, `pdflatex`, `biber`, `chktex`, `lacheck`...).
+Multi-platform Docker image and GitHub Action to run LaTeX (`texlive`, `latexmk`, `pdflatex`, `biber`, `chktex`, `lacheck`...).
+
+Use it as a [GitHub Action](#use-as-a-github-action) or as a [Docker image](https://hub.docker.com/r/leplusorg/latex).
 
 [![Dockerfile](https://img.shields.io/badge/GitHub-Dockerfile-blue)](latex/Dockerfile)
 [![Docker Build](https://github.com/leplusorg/docker-latex/actions/workflows/docker-build-push.yml/badge.svg?branch=main)](https://github.com/leplusorg/docker-latex/actions?query=workflow:"Docker"+branch:main)
+[![Action Test](https://github.com/leplusorg/docker-latex/actions/workflows/action-test.yml/badge.svg?branch=main)](https://github.com/leplusorg/docker-latex/actions?query=workflow:"Action%20Test"+branch:main)
 [![Docker Stars](https://img.shields.io/docker/stars/leplusorg/latex)](https://hub.docker.com/r/leplusorg/latex)
 [![Docker Pulls](https://img.shields.io/docker/pulls/leplusorg/latex)](https://hub.docker.com/r/leplusorg/latex)
 [![Docker Version](https://img.shields.io/github/v/release/leplusorg/docker-latex?sort=semver)](https://hub.docker.com/r/leplusorg/latex)
@@ -41,6 +44,146 @@ To know more command-line options of `latexmk`:
 ```bash
 docker run --rm --net=none leplusorg/latex latexmk -h
 ```
+
+## Use as a GitHub Action
+
+This repository is also a GitHub Action, so you can run any of the tools
+bundled in the image (`latexmk`, `pdflatex`, `biber`, `chktex`, `lacheck`,
+`pandoc`, `make`, `git`, `curl`...) directly in a workflow, without writing
+your own `docker run` command.
+
+```yaml
+jobs:
+  build-pdf:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # Don't leave the workflow token in .git/config, where the container
+          # could read it from the mounted workspace.
+          persist-credentials: false
+      - name: Compile the LaTeX document
+        uses: leplusorg/docker-latex@main
+        with:
+          args: latexmk -interaction=nonstopmode -pdf foo.tex
+```
+
+The command runs against your checked-out repository (`$GITHUB_WORKSPACE`),
+as the workflow's own user, so any files it produces (such as `foo.pdf`
+above) are written back next to your sources and owned by the runner user.
+
+### Network access
+
+By default the container runs with **no network access** (`network: none`).
+This is enough for compiling documents whose sources and figures are in the
+repository, and it means that even a compromised image or a malicious document
+could not send anything out of the runner.
+
+If your command needs the network, for example downloading remote figures or
+running `git` or `curl`, enable it explicitly:
+
+```yaml
+- name: Compile the LaTeX document
+  uses: leplusorg/docker-latex@main
+  with:
+    network: default
+    args: make pdf
+```
+
+When a command fails while the network is disabled, the action logs a notice
+reminding you of this setting.
+
+### Keeping the workflow token out of the container
+
+The container only sees your workspace, not the workflow's environment or
+secrets. However, `actions/checkout` stores the workflow's `GITHUB_TOKEN` in
+`.git/config` by default, and that file is inside the mounted workspace. You
+can keep the token out of reach in either of these ways:
+
+- **Recommended:** set `persist-credentials: false` on `actions/checkout`, as in
+  the examples above, unless a later step needs to push with that token.
+- Keep the default `network: none`, so that even if the token can be read it
+  cannot be sent anywhere.
+
+Doing both gives the strongest protection. If you need both network access
+and persisted credentials, consider running this action before the steps that
+need the token, or checking out with a token that has only `contents: read`
+permission.
+
+### Choosing the version
+
+The version of this image is not the version of its base image (Debian), so
+unlike most `leplusorg` actions this one cannot derive the image version from
+its own code. **By default it runs `leplusorg/latex:latest`**, which is the
+image published for the most recent release.
+
+For a reproducible build, pin the image as well as the action:
+
+```yaml
+- uses: leplusorg/docker-latex@main
+  with:
+    version: 3.25.0-debian
+    args: latexmk -interaction=nonstopmode -pdf foo.tex
+```
+
+Released image tags carry the variant as a suffix (`3.25.0-debian`,
+`3.25-debian`, `3-debian`), see [Debian vs Alpine](#debian-vs-alpine). A full
+version tag such as `3.25.0-debian` only ever points at the single build
+published for that release. The action runs the Debian variant unless
+`version` says otherwise, and `leplusorg/latex:latest` is the same image as
+`latest-debian`. `leplusorg/latex:main` is rebuilt every day from the current
+Debian packages, but it is a moving tag, not a release, so it is not
+recommended for pinning.
+
+> [!NOTE]
+> The examples above use `@main` because this action has not been included in
+> a release yet. Once it has, pin it to that release's full commit SHA (with
+> the version in a trailing comment, for example
+> `@1234567890abcdef1234567890abcdef12345678 # v3.25.0`), which is the safest
+> form since a SHA cannot be moved like a tag can, and which Dependabot and
+> Renovate can keep up to date.
+
+### Inputs
+
+| Input     | Required | Default  | Description                                                                                                        |
+| --------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| `args`    | yes      |          | Command to run inside the container. Interpreted by `/bin/sh`, so pipes, redirects and multiple commands work.     |
+| `version` | no       | `latest` | Tag of the `leplusorg/latex` image to run, e.g. `3.25.0-debian`.                                                   |
+| `workdir` | no       | `.`      | Directory, relative to the workspace, in which to run the command.                                                 |
+| `network` | no       | `none`   | Docker network mode. Set to `default` if the command needs network access (see [Network access](#network-access)). |
+
+### Action security
+
+This action is designed to minimise supply-chain risk for its users:
+
+- It runs a **published, signed** image of `leplusorg/latex`. Set `version` to a
+  full version tag such as `3.25.0-debian` (see [Choosing the
+  version](#choosing-the-version)) to pin the single build that was published
+  for that release.
+- The `args` input is passed to the container through an environment variable
+  and is **never interpolated into the runner's shell**, so it cannot inject
+  commands into the runner. Your command is only ever evaluated inside the
+  sandboxed container.
+- The container runs unprivileged (`--security-opt no-new-privileges`, mapped
+  to the workflow user), and has **no network access by default**
+  (`network: none`), so nothing can be sent out of the runner unless you opt
+  in.
+
+For the strongest guarantees, pin the action to the full commit SHA of a
+release rather than to a tag or to `@main`, and check out without persisting
+the workflow token (see
+[Keeping the workflow token out of the container](#keeping-the-workflow-token-out-of-the-container)).
+
+Each `leplusorg/latex` image is published and signed with
+[Sigstore](#sigstore) by this repository's own workflow.
+
+### Requirements
+
+The action uses Docker and therefore requires a Linux runner (for example
+`ubuntu-latest`) with Docker available, which is the case for GitHub-hosted
+Linux runners.
 
 ## texlive vs texlive-full
 
