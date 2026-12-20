@@ -17,9 +17,10 @@ inputs:
     required: true
   version:
     description: >-
-      Tag of the leplusorg/latex image to run, for example "3.25.0-debian".
-      Defaults to "latest", the image published for the most recent release,
-      because the base image version is not the version of the release.
+      Tag of the leplusorg/latex image to run, for example "2027.1.0-debian".
+      Defaults to the version of the action itself, whether it is pinned by tag
+      or by commit SHA, falling back to "latest" if that image is not
+      published.
     required: false
     default: ""
   workdir:
@@ -56,16 +57,20 @@ runs:
         IFS=$'\n\t'
 
         # Resolve which image tag to run. Explicit "version" wins; otherwise
-        # read it from the FROM line of the Dockerfile in the action's own
-        # checkout, exactly like the release workflow does. The base image here
-        # is Debian, whose version is not the version of this image, so that
-        # derivation yields "latest" (the image of the most recent release).
-        # Pass "version" to run a specific release, for example "3.25.0-debian".
+        # read it from the VERSION file in the action's own checkout, exactly
+        # like the release workflow does. That way the version follows the
+        # action's code, so "@v2027.1.0" and the commit SHA of that release
+        # both run image "2027.1.0-debian", and the GitHub release and Docker
+        # Hub versions stay in lock-step.
         version="${INPUT_VERSION}"
         derived=false
         if [ -z "${version}" ]; then
-          version="$(\grep -e '^FROM' "${ACTION_PATH}/latex/Dockerfile" 2>/dev/null | \head -n 1 | \sed -e 's/@.*$//; s/^.*://;' || true)"
-          if ! printf '%s' "${version}" | \grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+          version="$(\cat "${ACTION_PATH}/VERSION" 2>/dev/null || true)"
+          if printf '%s' "${version}" | \grep -Eq '^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$'; then
+            # Released version tags carry the variant as a suffix, and this
+            # action runs the Debian variant by default.
+            version="${version}-debian"
+          else
             version="latest"
           fi
           derived=true
