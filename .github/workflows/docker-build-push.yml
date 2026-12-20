@@ -183,9 +183,23 @@ jobs:
         run: |
           set -euo pipefail
           IFS=$'\n\t'
-          VERSION="$(\grep "${IMAGE}/Dockerfile" -e '^FROM' | \head -n 1 | \sed -e 's/@.*$//; s/^.*://;')"
-          if [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ; then
-            echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"
+          # The release version is the content of the VERSION file: a calendar
+          # version (YYYY.M.PATCH) bumped every month by version-bump.yml, so
+          # that the package updates merged since the last release reach users
+          # even though the base image carries no usable version of its own.
+          VERSION="$(\cat VERSION)"
+          if [[ "${VERSION}" =~ ^([0-9]{4})\.([0-9]{1,2})\.[0-9]+$ ]] ; then
+            YEAR="${BASH_REMATCH[1]}"
+            MONTH="${BASH_REMATCH[2]}"
+            NOW="$(\date -u +%Y%m)"
+            # Never release a version before the month it is named after, so a
+            # bump merged ahead of time waits for its month instead of
+            # releasing early.
+            if [ "$((10#${YEAR} * 12 + 10#${MONTH}))" -le "$((10#${NOW:0:4} * 12 + 10#${NOW:4:2}))" ] ; then
+              echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"
+            else
+              echo "::notice::Version ${VERSION} is not due before ${YEAR}-${MONTH}, no release yet."
+            fi
           fi
       - name: Check if release already exists
         if: env.VERSION != ''

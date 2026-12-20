@@ -1,0 +1,107 @@
+---
+name: Version Bump
+
+on:
+  schedule:
+    - cron: "0 0 1 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  version-bump:
+    name: Bump the calendar version
+    # Opens the pull request that bumps the VERSION file to the current month,
+    # which is what cuts the monthly release once it is merged: the build of
+    # the merge commit publishes the image and creates the GitHub release, so
+    # the tag, the image and the version the action resolves all come from the
+    # same commit.
+    permissions:
+      # Required to clone repo
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Compute the next version
+        id: next
+        shell: bash
+        run: |
+          set -euo pipefail
+          IFS=$'\n\t'
+          CURRENT="$(\cat VERSION)"
+          if ! [[ "${CURRENT}" =~ ^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$ ]] ; then
+            >&2 echo "Invalid version in VERSION: ${CURRENT}"
+            exit 1
+          fi
+          MONTH="$(\date -u +%Y.%-m)"
+          if [ "${CURRENT%.*}" != "${MONTH}" ] ; then
+            # First release of the month: the patch number starts at 0.
+            NEXT="${MONTH}.0"
+          elif [ "${GITHUB_EVENT_NAME}" = 'workflow_dispatch' ] ; then
+            # Already released this month, so this is one of the extra
+            # releases the patch number is for. Only a manual run asks for one.
+            NEXT="${MONTH}.$((10#${CURRENT##*.} + 1))"
+          else
+            echo "::notice::Version ${CURRENT} is already the version of the current month, nothing to bump."
+            exit 0
+          fi
+          echo "Current version: ${CURRENT}"
+          echo "Next version: ${NEXT}"
+          echo "version=${NEXT}" >> "${GITHUB_OUTPUT}"
+      - name: Open the pull request
+        if: steps.next.outputs.version != ''
+        env:
+          # A personal access token, so that the pull request runs the checks
+          # that are required to merge it (a pull request opened with
+          # GITHUB_TOKEN does not trigger any workflow).
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          VERSION: ${{ steps.next.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          IFS=$'\n\t'
+          BRANCH="version-bump/${VERSION}"
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BRANCH}" > /dev/null 2>&1 ; then
+            echo "::notice::Branch ${BRANCH} already exists, nothing to do."
+            exit 0
+          fi
+          TITLE="chore(release): bump version to ${VERSION}"
+          BASE="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${GITHUB_REF_NAME}" --jq '.object.sha')"
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f "ref=refs/heads/${BRANCH}" \
+            -f "sha=${BASE}" > /dev/null
+          # The commit is created through the API so that GitHub signs it,
+          # which both the branch protection and check-pr require.
+          \jq -n \
+            --arg repo "${GITHUB_REPOSITORY}" \
+            --arg branch "${BRANCH}" \
+            --arg headline "${TITLE}" \
+            --arg oid "${BASE}" \
+            --arg contents "$(printf '%s\n' "${VERSION}" | \base64 -w 0)" \
+            '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: {
+                input: {
+                  branch: {
+                    repositoryNameWithOwner: $repo,
+                    branchName: $branch
+                  },
+                  message: {
+                    headline: $headline
+                  },
+                  fileChanges: {
+                    additions: [{path: "VERSION", contents: $contents}]
+                  },
+                  expectedHeadOid: $oid
+                }
+              }
+            }' | gh api graphql --input - > /dev/null
+          gh pr create \
+            --repo "${GITHUB_REPOSITORY}" \
+            --base "${GITHUB_REF_NAME}" \
+            --head "${BRANCH}" \
+            --title "${TITLE}" \
+            --body "Monthly calendar version bump. Merging this pull request publishes \`${VERSION}\` and creates the matching release."
