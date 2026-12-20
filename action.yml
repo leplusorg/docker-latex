@@ -17,10 +17,10 @@ inputs:
     required: true
   version:
     description: >-
-      Tag of the leplusorg/latex image to run, for example "2027.1.0-debian".
-      Defaults to the version of the action itself, whether it is pinned by tag
-      or by commit SHA, falling back to "latest" if that image is not
-      published.
+      Tag of the leplusorg/latex image to run, for example "2027.1.0", or
+      "2027.1.0-alpine" for the Alpine variant. Defaults to the version of the
+      action itself, whether it is pinned by tag or by commit SHA, falling back
+      to "latest" if that image is not published.
     required: false
     default: ""
   workdir:
@@ -60,17 +60,13 @@ runs:
         # read it from the VERSION file in the action's own checkout, exactly
         # like the release workflow does. That way the version follows the
         # action's code, so "@v2027.1.0" and the commit SHA of that release
-        # both run image "2027.1.0-debian", and the GitHub release and Docker
-        # Hub versions stay in lock-step.
+        # both run image "2027.1.0" (the Debian variant), and the GitHub
+        # release and Docker Hub versions stay in lock-step.
         version="${INPUT_VERSION}"
         derived=false
         if [ -z "${version}" ]; then
           version="$(\cat "${ACTION_PATH}/VERSION" 2>/dev/null || true)"
-          if printf '%s' "${version}" | \grep -Eq '^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$'; then
-            # Released version tags carry the variant as a suffix, and this
-            # action runs the Debian variant by default.
-            version="${version}-debian"
-          else
+          if ! printf '%s' "${version}" | \grep -Eq '^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$'; then
             version="latest"
           fi
           derived=true
