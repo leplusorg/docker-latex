@@ -114,52 +114,63 @@ permission.
 
 ### Choosing the version
 
-The version of this image is not the version of its base image (Debian), so
-unlike most `leplusorg` actions this one cannot derive the image version from
-its own code. **By default it runs `leplusorg/latex:latest`**, which is the
-image published for the most recent release.
+The action runs the `leplusorg/latex` image matching the release you pin it
+to: `leplusorg/docker-latex@v2027.1.0` runs image
+`leplusorg/latex:2027.1.0-debian`. The action reads the version from its own
+code (the [`VERSION`](VERSION) file, which is also what names each release)
+and adds the variant suffix, so pinning to the release's full commit SHA works
+the same way and is the safest option, since a SHA cannot be moved like a tag
+can.
 
-For a reproducible build, pin the image as well as the action:
+Versions are calendar versions, `YYYY.M.PATCH`: the image is released every
+month with the package updates merged since the previous release, and the
+patch number is only increased when a second release is needed in the same
+month. Released image tags carry the variant as a suffix (`2027.1.0-debian`,
+`2027.1-debian`, `2027-debian`), see [Debian vs Alpine](#debian-vs-alpine); a
+full version tag such as `2027.1.0-debian` only ever points at the single
+build published for that release, while the shorter tags and `latest` (the
+same image as `latest-debian`) move with each release, so pin the full
+version. `leplusorg/latex:main` is rebuilt every day from the current Debian
+packages, but it is a moving tag, not a release, so it is not recommended for
+pinning.
+
+A commit that is not a release (for example a branch, or `@main`) runs the
+image named by its own `VERSION` file, which is normally the latest release
+before it. If that version has not been released yet (for example on the pull
+request that bumps `VERSION`), the action logs a warning and uses the `latest`
+image instead. You can always select a specific tag explicitly with the
+`version` input:
 
 ```yaml
 - uses: leplusorg/docker-latex@main
   with:
-    version: 3.25.0-debian
+    version: 2027.1.0-debian
     args: latexmk -interaction=nonstopmode -pdf foo.tex
 ```
-
-Released image tags carry the variant as a suffix (`3.25.0-debian`,
-`3.25-debian`, `3-debian`), see [Debian vs Alpine](#debian-vs-alpine). A full
-version tag such as `3.25.0-debian` only ever points at the single build
-published for that release. The action runs the Debian variant unless
-`version` says otherwise, and `leplusorg/latex:latest` is the same image as
-`latest-debian`. `leplusorg/latex:main` is rebuilt every day from the current
-Debian packages, but it is a moving tag, not a release, so it is not
-recommended for pinning.
 
 > [!NOTE]
 > The examples above use `@main` because this action has not been included in
 > a release yet. Once it has, pin it to that release's full commit SHA (with
 > the version in a trailing comment, for example
-> `@1234567890abcdef1234567890abcdef12345678 # v3.25.0`), which is the safest
+> `@1234567890abcdef1234567890abcdef12345678 # v2027.1.0`), which is the safest
 > form since a SHA cannot be moved like a tag can, and which Dependabot and
 > Renovate can keep up to date.
 
 ### Inputs
 
-| Input     | Required | Default  | Description                                                                                                        |
-| --------- | -------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
-| `args`    | yes      |          | Command to run inside the container. Interpreted by `/bin/sh`, so pipes, redirects and multiple commands work.     |
-| `version` | no       | `latest` | Tag of the `leplusorg/latex` image to run, e.g. `3.25.0-debian`.                                                   |
-| `workdir` | no       | `.`      | Directory, relative to the workspace, in which to run the command.                                                 |
-| `network` | no       | `none`   | Docker network mode. Set to `default` if the command needs network access (see [Network access](#network-access)). |
+| Input     | Required | Default        | Description                                                                                                        |
+| --------- | -------- | -------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `args`    | yes      |                | Command to run inside the container. Interpreted by `/bin/sh`, so pipes, redirects and multiple commands work.     |
+| `version` | no       | pinned release | Tag of the `leplusorg/latex` image to run, e.g. `2027.1.0-debian`.                                                 |
+| `workdir` | no       | `.`            | Directory, relative to the workspace, in which to run the command.                                                 |
+| `network` | no       | `none`         | Docker network mode. Set to `default` if the command needs network access (see [Network access](#network-access)). |
 
 ### Action security
 
 This action is designed to minimise supply-chain risk for its users:
 
 - It runs a **published, signed** image of `leplusorg/latex`. Set `version` to a
-  full version tag such as `3.25.0-debian` (see [Choosing the
+  full version tag such as `2027.1.0-debian` (see [Choosing the
   version](#choosing-the-version)) to pin the single build that was published
   for that release.
 - The `args` input is passed to the container through an environment variable
