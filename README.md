@@ -115,36 +115,35 @@ permission.
 ### Choosing the version
 
 The action runs the `leplusorg/latex` image matching the release you pin it
-to: `leplusorg/docker-latex@v2027.1.0` runs image
-`leplusorg/latex:2027.1.0-debian`. The action reads the version from its own
-code (the [`VERSION`](VERSION) file, which is also what names each release)
-and adds the variant suffix, so pinning to the release's full commit SHA works
-the same way and is the safest option, since a SHA cannot be moved like a tag
-can.
+to: `leplusorg/docker-latex@v2027.1.0` runs image `leplusorg/latex:2027.1.0`.
+The action reads the version from its own code (the [`VERSION`](VERSION) file,
+which is also what names each release), so pinning to the release's full
+commit SHA works the same way and is the safest option, since a SHA cannot be
+moved like a tag can.
 
 Versions are calendar versions, `YYYY.M.PATCH`: the image is released every
 month with the package updates merged since the previous release, and the
 patch number is only increased when a second release is needed in the same
-month. Released image tags carry the variant as a suffix (`2027.1.0-debian`,
-`2027.1-debian`, `2027-debian`), see [Debian vs Alpine](#debian-vs-alpine); a
-full version tag such as `2027.1.0-debian` only ever points at the single
-build published for that release, while the shorter tags and `latest` (the
-same image as `latest-debian`) move with each release, so pin the full
-version. `leplusorg/latex:main` is rebuilt every day from the current Debian
-packages, but it is a moving tag, not a release, so it is not recommended for
-pinning.
+month. Each release is tagged `2027.1.0`, `2027.1` and `2027` for the default
+Debian variant, and the same tags with a `-debian` or `-alpine` suffix name
+each variant (see [Debian vs Alpine](#debian-vs-alpine)). A full version tag
+such as `2027.1.0` only ever points at the single build published for that
+release, while the shorter tags and `latest` move with each release, so pin
+the full version. `leplusorg/latex:main` is rebuilt every day from the current
+Debian packages, but it is a moving tag, not a release, so it is not
+recommended for pinning.
 
 A commit that is not a release (for example a branch, or `@main`) runs the
 image named by its own `VERSION` file, which is normally the latest release
 before it. If that version has not been released yet (for example on the pull
 request that bumps `VERSION`), the action logs a warning and uses the `latest`
 image instead. You can always select a specific tag explicitly with the
-`version` input:
+`version` input, for example to run the Alpine variant:
 
 ```yaml
 - uses: leplusorg/docker-latex@main
   with:
-    version: 2027.1.0-debian
+    version: 2027.1.0-alpine
     args: latexmk -interaction=nonstopmode -pdf foo.tex
 ```
 
@@ -161,7 +160,7 @@ image instead. You can always select a specific tag explicitly with the
 | Input     | Required | Default        | Description                                                                                                        |
 | --------- | -------- | -------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `args`    | yes      |                | Command to run inside the container. Interpreted by `/bin/sh`, so pipes, redirects and multiple commands work.     |
-| `version` | no       | pinned release | Tag of the `leplusorg/latex` image to run, e.g. `2027.1.0-debian`.                                                 |
+| `version` | no       | pinned release | Tag of the `leplusorg/latex` image to run, e.g. `2027.1.0`, or `2027.1.0-alpine` for the Alpine variant.           |
 | `workdir` | no       | `.`            | Directory, relative to the workspace, in which to run the command.                                                 |
 | `network` | no       | `none`         | Docker network mode. Set to `default` if the command needs network access (see [Network access](#network-access)). |
 
@@ -170,7 +169,7 @@ image instead. You can always select a specific tag explicitly with the
 This action is designed to minimise supply-chain risk for its users:
 
 - It runs a **published, signed** image of `leplusorg/latex`. Set `version` to a
-  full version tag such as `2027.1.0-debian` (see [Choosing the
+  full version tag such as `2027.1.0` (see [Choosing the
   version](#choosing-the-version)) to pin the single build that was published
   for that release.
 - The `args` input is passed to the container through an environment variable
@@ -217,14 +216,19 @@ If you need more TeX Live packages, you have the following options:
 ## Debian vs Alpine
 
 By default these images are based on the
-[Debian Linux distribution](https://hub.docker.com/_/debian). These image
-versions are tagged with suffix `...-debian` including `latest-debian` (same
-as `latest`), and are released every month under a calendar version
-(`YYYY.M.PATCH`, for example `2027.1.0-debian`) carrying the package updates
-merged since the previous release. But there is also an
+[Debian Linux distribution](https://hub.docker.com/_/debian). They are
+released every month under a calendar version (`YYYY.M.PATCH`) carrying the
+package updates merged since the previous release, and each release is tagged
+both without and with the `-debian` suffix: `2027.1.0` and `2027.1.0-debian`
+are the same image, as are `latest` and `latest-debian`. Releases before
+`2027.1.0` were only tagged with the suffix. But there is also an
 [Alpine Linux](https://hub.docker.com/_/alpine) variant of these images for
-people who prefer smaller images, built from the `alpine` branch and published
-as the `alpine` tag, which is rebuilt from the current Alpine packages and is
+people who prefer smaller images, built from the `alpine` branch. Each release
+publishes it with the `-alpine` suffix (`2027.1.0-alpine`, `2027.1-alpine`,
+`2027-alpine` and `latest-alpine`), built from the head of the `alpine` branch
+when the release is published, so the commit it was built from is the one in
+its `org.opencontainers.image.revision` label rather than the release's
+commit. The `alpine` tag is rebuilt from the current Alpine packages and is
 therefore a moving tag rather than a release. Note that
 although the risk might be low, Alpine Linux is using an alternative
 implementation of the C standard library called Musl which is smaller

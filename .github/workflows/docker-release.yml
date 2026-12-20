@@ -12,6 +12,11 @@ env:
 
 jobs:
   docker-release:
+    # Publishes both variants of the release. The Debian variant, the default
+    # image, is built from the released commit of main. The Alpine variant
+    # lives on the alpine branch, which never carries a release tag, so it is
+    # built from the head of that branch when the release is published; that
+    # branch only takes changes that passed docker-test.
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
       # Required to checkout the code
@@ -19,6 +24,36 @@ jobs:
       # Required to sign the Docker image
       id-token: write
     runs-on: ubuntu-latest
+    strategy:
+      # A failing variant must not hold back the other one.
+      fail-fast: false
+      matrix:
+        include:
+          - variant: debian
+            # Empty means the released commit.
+            ref: ""
+            # The default variant is also published without a suffix.
+            tags: |
+              type=semver,pattern={{version}}
+              type=semver,pattern={{major}}.{{minor}}
+              type=semver,pattern={{major}}
+              type=semver,pattern={{version}},suffix=-debian
+              type=semver,pattern={{major}}.{{minor}},suffix=-debian
+              type=semver,pattern={{major}},suffix=-debian
+              type=raw,value=latest
+              type=raw,value=latest,suffix=-debian
+            # The default scope, which the builds of main write to.
+            cache-scope: buildkit
+          - variant: alpine
+            ref: alpine
+            tags: |
+              type=semver,pattern={{version}},suffix=-alpine
+              type=semver,pattern={{major}}.{{minor}},suffix=-alpine
+              type=semver,pattern={{major}},suffix=-alpine
+              type=raw,value=latest,suffix=-alpine
+            # Kept apart so the two variants don't overwrite each other's
+            # cache.
+            cache-scope: alpine
     steps:
       - name: Set IMAGE
         shell: bash
@@ -35,13 +70,19 @@ jobs:
           sudo apt-get clean
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ matrix.ref }}
           fetch-depth: 1
           persist-credentials: false
-      - name: Set SOURCE_DATE_EPOCH
+      - name: Set SOURCE_DATE_EPOCH and REVISION
         run: |
           set -euo pipefail
-          IFS=$'\n\t'	
-          echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "${GITHUB_ENV}"
+          IFS=$'\n\t'
+          {
+            echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)"
+            # The commit that is built, which for the Alpine variant is not
+            # the released commit that the workflow context describes.
+            echo "REVISION=$(git rev-parse HEAD)"
+          } >> "${GITHUB_ENV}"
       - uses: sigstore/cosign-installer@v4.1.4
       - uses: docker/setup-qemu-action@v4.4.0
       - uses: docker/setup-buildx-action@v4.4.1
@@ -49,17 +90,13 @@ jobs:
         id: meta
         with:
           images: ${{ github.repository_owner }}/${{ env.IMAGE }}
-          tags: |
-            type=schedule
-            type=ref,event=branch
-            type=ref,event=pr
-            type=semver,pattern={{version}},suffix=-debian
-            type=semver,pattern={{major}}.{{minor}},suffix=-debian
-            type=semver,pattern={{major}},suffix=-debian
-            type=sha
-            # set latest tag for main branch only
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-            type=raw,value=latest,suffix=-debian
+          # Every tag is listed in the matrix. The default latest=auto would
+          # make both variants push "latest", which belongs to the Debian one.
+          # There is no sha-* tag either: the build of main already published
+          # it for this commit, and a rebuild must not move it.
+          flavor: latest=false
+          tags: ${{ matrix.tags }}
+          labels: org.opencontainers.image.revision=${{ env.REVISION }}
       - uses: docker/login-action@v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -79,8 +116,8 @@ jobs:
           provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.cache-scope }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.cache-scope }}
       - name: Sign the Docker image
         working-directory: ${{ env.IMAGE }}
         env:
