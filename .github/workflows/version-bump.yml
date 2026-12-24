@@ -3,7 +3,7 @@ name: Version Bump
 
 on:
   schedule:
-    - cron: "0 0 1 * *"
+    - cron: "21 0 1 * *"
   workflow_dispatch:
 
 permissions: {}
