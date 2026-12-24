@@ -3,7 +3,9 @@ name: Version Bump
 
 on:
   schedule:
-    - cron: "21 0 1 * *"
+    # Every Tuesday, but only the third Tuesday of the month bumps the
+    # version (see "Compute the next version").
+    - cron: "21 14 * * 2"
   workflow_dispatch:
 
 permissions: {}
@@ -16,7 +18,8 @@ jobs:
     # the merge commit publishes the image and creates the GitHub release, so
     # the tag, the image and the version the action resolves all come from the
     # same commit. The pull request is approved and set to merge on its own
-    # once the required checks pass.
+    # once the required checks pass. The schedule opens it on the third
+    # Tuesday of each month at 14:21 UTC.
     permissions:
       # Required to clone repo
       contents: read
@@ -34,6 +37,15 @@ jobs:
         run: |
           set -euo pipefail
           IFS=$'\n\t'
+          # Cron cannot name the third Tuesday of the month: when both the
+          # day of the month and the day of the week are set, it runs on
+          # either. So the schedule runs every Tuesday and only goes further
+          # on the third one, the only Tuesday from the 15th to the 21st.
+          DAY="$(\date -u +%-d)"
+          if [ "${GITHUB_EVENT_NAME}" = 'schedule' ] && { [ "${DAY}" -lt 15 ] || [ "${DAY}" -gt 21 ] ; } ; then
+            echo "::notice::Not the third Tuesday of the month, nothing to bump."
+            exit 0
+          fi
           CURRENT="$(\cat VERSION)"
           if ! [[ "${CURRENT}" =~ ^([0-9]{4})\.([0-9]{1,2})\.[0-9]+$ ]] ; then
             >&2 echo "Invalid version in VERSION: ${CURRENT}"
