@@ -129,9 +129,9 @@ Debian variant, and the same tags with a `-debian` or `-alpine` suffix name
 each variant (see [Debian vs Alpine](#debian-vs-alpine)). A full version tag
 such as `2027.1.0` only ever points at the single build published for that
 release, while the shorter tags and `latest` move with each release, so pin
-the full version. `leplusorg/latex:main` is rebuilt every day from the current
-Debian packages, but it is a moving tag, not a release, so it is not
-recommended for pinning.
+the full version. `leplusorg/latex:main` is rebuilt at least once a week from
+the current Debian packages (see [Release schedule](#release-schedule)), but it
+is a moving tag, not a release, so it is not recommended for pinning.
 
 A commit that is not a release (for example a branch, or `@main`) runs the
 image named by its own `VERSION` file, which is normally the latest release
@@ -237,6 +237,29 @@ library. Hopefully Alpine's TeX package maintainers are thoroughly
 testing the ports but if you encounter any weird behavior with the
 `alpine` variant, we recommend trying the latest `debian` variant to
 see if the issue persists.
+
+## Release schedule
+
+A new version is released automatically every month, on the third Tuesday. At
+14:21 UTC that day, a workflow opens a pull request that bumps the
+[`VERSION`](VERSION) file to `YYYY.M.0` for the current month, and the pull
+request merges itself once the required checks pass. The merge creates the
+`vYYYY.M.0` GitHub release, which builds the Debian image from the release's
+commit and the Alpine variant from the head of the `alpine` branch, and
+publishes them as `YYYY.M.0` and `YYYY.M.0-alpine`, moving the shorter tags and
+`latest` with them (see [Debian vs Alpine](#debian-vs-alpine)). So the
+release normally comes out the same day, later only if a check fails and has
+to be fixed first.
+
+Additional releases in the same month (`YYYY.M.1` and so on) are only made by
+hand, when a fix cannot wait for the next monthly release.
+
+Between releases, the `main` tag is rebuilt on every change to the `main`
+branch and every Sunday (scheduled at 00:21 UTC, although GitHub may start it
+later), so that it picks up the latest package updates. The weekly rebuild is
+also tagged `nightly`. Both are moving tags, not releases, so they are not
+recommended for pinning. The `alpine` tag is rebuilt the same way from the
+`alpine` branch.
 
 ## Software Bill of Materials (SBOM)
 
